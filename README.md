@@ -10,6 +10,8 @@ The phone and the NAS need to be on Wi-Fi. The NAS login stays on the phone. Min
 
 ## Get the app
 
+[![Get it on GitHub](docs/assets/images/github_badge.png)](https://github.com/Galynte/NAS-sync/releases)
+
 Install a debug build from source, or take the APK from a [GitHub release](https://github.com/Galynte/NAS-sync/releases).
 
 ## Screenshots
@@ -60,11 +62,13 @@ Unit tests:
 ./gradlew testDebugUnitTest
 ```
 
-A tag named `0.0.1` builds the release APK and publishes it on GitHub. See [PUBLISHING.md](PUBLISHING.md).
+A tag named `0.0.2` builds the release APK, the Play AAB, and native debug symbols, then publishes them on GitHub. See [PUBLISHING.md](PUBLISHING.md).
+
+NAS-Sync is open source under the [Apache License 2.0](LICENSE).
 
 ## Use
 
-1. Open NAS settings and enter the destination server details.
+1. Open the menu in the top right, choose **NAS Settings**, and enter the destination server details.
 2. Tap **Test connection** while the phone is on Wi-Fi.
 3. Create a pipeline. Pick a phone folder such as `DCIM/Camera`, and optionally a folder on the share such as `Photos/Phone`.
 4. Tap the play button on that pipeline when you want a sync.
