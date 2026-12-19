@@ -10,7 +10,7 @@ The workflow in `.github/workflows/build-and-release.yml` follows the Shush rele
 
 - Pull requests run unit tests, a debug APK, and a release bundle.
 - Pushes to `main` and manual runs also build a release APK and AAB and upload them as workflow artifacts.
-- A tag named `0.0.1` (three numbers, no `v`) sets `versionName` and `versionCode`, creates a GitHub Release, and attaches `NAS-Sync-0.0.1.apk`, `NAS-Sync-0.0.1.aab`, and `NAS-Sync-0.0.1-native-debug-symbols.zip` when native libraries are in the bundle.
+- A tag named `0.0.2` (three numbers, no `v`) sets `versionName` and `versionCode`, creates a GitHub Release, and attaches `NAS-Sync-0.0.2.apk`, `NAS-Sync-0.0.2.aab`, and `NAS-Sync-0.0.2-native-debug-symbols.zip` when native libraries are in the bundle.
 
 `versionCode` is `major * 10000 + minor * 100 + patch`, so `0.0.1` is `1`, `0.0.2` is `2`, and `1.2.3` is `10203`. Play requires this number to increase on every upload.
 

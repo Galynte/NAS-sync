@@ -62,7 +62,7 @@ Unit tests:
 ./gradlew testDebugUnitTest
 ```
 
-A tag named `0.0.1` builds the release APK, the Play AAB, and native debug symbols, then publishes them on GitHub. See [PUBLISHING.md](PUBLISHING.md).
+A tag named `0.0.2` builds the release APK, the Play AAB, and native debug symbols, then publishes them on GitHub. See [PUBLISHING.md](PUBLISHING.md).
 
 NAS-Sync is open source under the [Apache License 2.0](LICENSE).
 

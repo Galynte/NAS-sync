@@ -12,9 +12,9 @@ android {
         applicationId = "com.galynte.nassync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.1"
-        // Tagged releases (0.0.1, no "v" prefix) set the version the same way Shush does.
+        versionCode = 2
+        versionName = "0.0.2"
+        // Tagged releases (0.0.2, no "v" prefix) set the version the same way Shush does.
         if (System.getenv("GITHUB_REF")?.startsWith("refs/tags/") == true) {
             val tag = System.getenv("GITHUB_REF")!!.removePrefix("refs/tags/")
             versionName = tag
