@@ -10,6 +10,8 @@ The phone and the NAS need to be on Wi-Fi. The NAS login stays on the phone. Min
 
 ## Get the app
 
+[![Get it on GitHub](docs/assets/images/github_badge.png)](https://github.com/Galynte/NAS-sync/releases)
+
 Install a debug build from source, or take the APK from a [GitHub release](https://github.com/Galynte/NAS-sync/releases).
 
 ## Screenshots
