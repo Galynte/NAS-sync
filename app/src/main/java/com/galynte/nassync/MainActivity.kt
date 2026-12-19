@@ -2,6 +2,7 @@ package com.galynte.nassync
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,12 +17,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.galynte.nassync.sync.DESTINATION_OFFLINE
 import com.galynte.nassync.sync.SyncForegroundService
 import com.galynte.nassync.sync.SyncSession
 import com.galynte.nassync.ui.HomeScreen
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
                 val home by viewModel.home.collectAsStateWithLifecycle()
                 val session by viewModel.session.collectAsStateWithLifecycle()
                 val message by viewModel.message.collectAsStateWithLifecycle()
+                val alert by viewModel.alert.collectAsStateWithLifecycle()
                 val testing by viewModel.testing.collectAsStateWithLifecycle()
 
                 var pendingPlayId by remember { mutableStateOf<String?>(null) }
@@ -50,14 +54,9 @@ class MainActivity : ComponentActivity() {
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions(),
                 ) {
-                    viewModel.refresh()
                     val playId = pendingPlayId
                     pendingPlayId = null
-                    if (playId != null && !viewModel.wifiPermissionNeeded()) {
-                        startSync(playId)
-                    } else if (playId != null) {
-                        Toast.makeText(this, "Wi-Fi name permission is required to sync.", Toast.LENGTH_LONG).show()
-                    }
+                    if (playId != null) startSync(playId)
                 }
 
                 val folderLauncher = rememberLauncherForActivityResult(
@@ -74,6 +73,13 @@ class MainActivity : ComponentActivity() {
                     val text = message ?: return@LaunchedEffect
                     Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
                     viewModel.clearMessage()
+                }
+
+                LaunchedEffect(session.error) {
+                    val error = session.error ?: return@LaunchedEffect
+                    if (error == DESTINATION_OFFLINE || error == com.galynte.nassync.sync.WifiPolicy.WIFI_REQUIRED) {
+                        viewModel.showAlert(error)
+                    }
                 }
 
                 LaunchedEffect(Unit) {
@@ -101,44 +107,37 @@ class MainActivity : ComponentActivity() {
                             },
                             onPlay = { pipeline ->
                                 viewModel.refresh()
-                                if (viewModel.wifiPermissionNeeded()) {
+                                if (needsNotificationPermission()) {
                                     pendingPlayId = pipeline.id
-                                    permissionLauncher.launch(requiredPermissions())
+                                    permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                                 } else {
                                     startSync(pipeline.id)
                                 }
                             },
                             onCancel = { SyncForegroundService.cancel(this@MainActivity) },
                             onDismissResult = { SyncSession.clearResult() },
+                            alert = alert,
+                            onDismissAlert = {
+                                viewModel.clearAlert()
+                                SyncSession.clearResult()
+                            },
                         )
                     }
                     composable("settings") {
                         SettingsScreen(
                             initial = home.settings,
                             hasPassword = home.hasPassword,
-                            currentSsid = home.wifi.ssid,
                             testing = testing,
                             message = null,
                             onBack = { nav.popBackStack() },
-                            onUseCurrentWifi = {
-                                if (viewModel.wifiPermissionNeeded()) {
-                                    permissionLauncher.launch(viewModel.wifiPermissions())
-                                    null
-                                } else {
-                                    viewModel.refresh()
-                                    viewModel.home.value.wifi.ssid
-                                }
-                            },
                             onSave = { settings, password ->
                                 viewModel.saveSettings(settings, password)
                             },
                             onTest = { settings, password ->
-                                if (viewModel.wifiPermissionNeeded()) {
-                                    permissionLauncher.launch(viewModel.wifiPermissions())
-                                } else {
-                                    viewModel.testConnection(settings, password)
-                                }
+                                viewModel.testConnection(settings, password)
                             },
+                            alert = alert,
+                            onDismissAlert = { viewModel.clearAlert() },
                         )
                     }
                     composable("pipeline/new") {
@@ -207,21 +206,17 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "A sync is already running.", Toast.LENGTH_SHORT).show()
             return
         }
-        when (val wifi = com.galynte.nassync.sync.WifiReader(this).check(home.settings.wifiSsid)) {
-            is com.galynte.nassync.sync.WifiCheck.Blocked -> {
-                Toast.makeText(this, wifi.reason, Toast.LENGTH_LONG).show()
-                return
-            }
-            com.galynte.nassync.sync.WifiCheck.Allowed -> Unit
+        val wifiBlock = viewModel.wifiBlockReason()
+        if (wifiBlock != null) {
+            viewModel.showAlert(wifiBlock)
+            return
         }
         SyncForegroundService.start(this, pipelineId)
     }
 
-    private fun requiredPermissions(): Array<String> {
-        val permissions = viewModel.wifiPermissions().toMutableList()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions += Manifest.permission.POST_NOTIFICATIONS
-        }
-        return permissions.toTypedArray()
+    private fun needsNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
     }
 }

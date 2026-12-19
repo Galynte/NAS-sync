@@ -38,7 +38,7 @@ class SyncEngine(
         cancelled: () -> Boolean,
         onProgress: (SyncProgress) -> Unit,
     ): SyncResult {
-        requireWifi(settings.wifiSsid)
+        requireWifi()
         onProgress(SyncProgress(phase = "Connecting to the NAS"))
 
         val treeUri = Uri.parse(pipeline.localTreeUri)
@@ -75,7 +75,7 @@ class SyncEngine(
 
             files.forEachIndexed { index, file ->
                 if (cancelled()) throw SyncCancelledException()
-                if (index == 0 || index % 8 == 0) requireWifi(settings.wifiSsid)
+                if (index == 0 || index % 8 == 0) requireWifi()
 
                 onProgress(
                     SyncProgress(
@@ -128,6 +128,7 @@ class SyncEngine(
                 } catch (cancelledError: SyncCancelledException) {
                     throw cancelledError
                 } catch (error: Exception) {
+                    if (isDestinationUnreachable(error)) throw DestinationOfflineException(error)
                     failed++
                     lastError = "${file.relativePath}: ${explainSmbFailure(error)}"
                 }
@@ -163,7 +164,7 @@ class SyncEngine(
     }
 
     fun testConnection(settings: NasSettings, password: String): String {
-        requireWifi(settings.wifiSsid)
+        requireWifi()
         return SmbRemote(
             host = settings.host.trim(),
             port = settings.port,
@@ -174,8 +175,8 @@ class SyncEngine(
         ).use { it.test() }
     }
 
-    private fun requireWifi(requiredSsid: String) {
-        when (val check = wifiReader.check(requiredSsid)) {
+    private fun requireWifi() {
+        when (val check = wifiReader.check()) {
             WifiCheck.Allowed -> Unit
             is WifiCheck.Blocked -> throw IOException(check.reason)
         }

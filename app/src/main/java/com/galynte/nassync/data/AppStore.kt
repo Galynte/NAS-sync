@@ -15,7 +15,6 @@ class AppStore(context: Context) {
         share = prefs.getString(KEY_SHARE, "").orEmpty(),
         username = prefs.getString(KEY_USERNAME, "").orEmpty(),
         domain = prefs.getString(KEY_DOMAIN, "").orEmpty(),
-        wifiSsid = prefs.getString(KEY_SSID, "").orEmpty(),
     )
 
     fun saveSettings(settings: NasSettings, password: String?) {
@@ -25,7 +24,7 @@ class AppStore(context: Context) {
             .putString(KEY_SHARE, settings.share.trim().trim('\\', '/'))
             .putString(KEY_USERNAME, settings.username.trim())
             .putString(KEY_DOMAIN, settings.domain.trim())
-            .putString(KEY_SSID, settings.wifiSsid.trim())
+            .remove(KEY_SSID)
             .apply()
         if (password != null) {
             credentials.savePassword(password)

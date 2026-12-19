@@ -6,10 +6,9 @@ data class NasSettings(
     val share: String = "",
     val username: String = "",
     val domain: String = "",
-    val wifiSsid: String = "",
 ) {
     val isConfigured: Boolean
-        get() = host.isNotBlank() && share.isNotBlank() && username.isNotBlank() && wifiSsid.isNotBlank()
+        get() = host.isNotBlank() && share.isNotBlank() && username.isNotBlank()
 }
 
 data class SyncPipeline(

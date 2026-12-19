@@ -31,18 +31,35 @@ class SmbRemote(
 
     init {
         val config = SmbConfig.builder()
-            .withTimeout(30, TimeUnit.SECONDS)
-            .withSoTimeout(60, TimeUnit.SECONDS)
+            .withTimeout(8, TimeUnit.SECONDS)
+            .withSoTimeout(30, TimeUnit.SECONDS)
             .build()
-        client = SMBClient(config)
-        connection = client.connect(host, port)
-        val auth = AuthenticationContext(
-            username,
-            password.toCharArray(),
-            domain.ifBlank { null },
-        )
-        session = connection.authenticate(auth)
-        share = session.connectShare(shareName) as DiskShare
+        var openedClient: SMBClient? = null
+        var openedConnection: Connection? = null
+        var openedSession: Session? = null
+        var openedShare: DiskShare? = null
+        try {
+            openedClient = SMBClient(config)
+            openedConnection = openedClient.connect(host, port)
+            val auth = AuthenticationContext(
+                username,
+                password.toCharArray(),
+                domain.ifBlank { null },
+            )
+            openedSession = openedConnection.authenticate(auth)
+            openedShare = openedSession.connectShare(shareName) as DiskShare
+        } catch (error: Exception) {
+            runCatching { openedShare?.close() }
+            runCatching { openedSession?.close() }
+            runCatching { openedConnection?.close() }
+            runCatching { openedClient?.close() }
+            if (isDestinationUnreachable(error)) throw DestinationOfflineException(error)
+            throw error
+        }
+        client = checkNotNull(openedClient)
+        connection = checkNotNull(openedConnection)
+        session = checkNotNull(openedSession)
+        share = checkNotNull(openedShare)
     }
 
     fun test(): String {
@@ -112,24 +129,3 @@ class SmbRemote(
 }
 
 class SyncCancelledException : Exception("Sync cancelled")
-
-fun explainSmbFailure(error: Throwable): String {
-    val text = generateSequence(error) { it.cause }.joinToString(" ") { it.message.orEmpty() }
-    return when {
-        text.contains("STATUS_LOGON_FAILURE", ignoreCase = true) ||
-            text.contains("Authentication failed", ignoreCase = true) ->
-            "The NAS rejected the username or password."
-        text.contains("STATUS_BAD_NETWORK_NAME", ignoreCase = true) ->
-            "The share name was not found on the NAS."
-        text.contains("STATUS_ACCESS_DENIED", ignoreCase = true) ->
-            "The NAS account cannot write to that share or folder."
-        text.contains("timed out", ignoreCase = true) ||
-            text.contains("Timeout", ignoreCase = true) ->
-            "The NAS did not respond. Check the host address and Wi-Fi."
-        text.contains("Connection refused", ignoreCase = true) ||
-            text.contains("failed to connect", ignoreCase = true) ->
-            "Could not reach the NAS on that host and port."
-        error is SyncCancelledException -> "Sync cancelled."
-        else -> error.message?.takeIf { it.isNotBlank() } ?: "Sync failed."
-    }
-}

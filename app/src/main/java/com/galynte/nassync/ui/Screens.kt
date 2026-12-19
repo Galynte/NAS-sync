@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -62,18 +63,25 @@ fun HomeScreen(
     onPlay: (SyncPipeline) -> Unit,
     onCancel: () -> Unit,
     onDismissResult: () -> Unit,
+    alert: String? = null,
+    onDismissAlert: () -> Unit = {},
 ) {
-    val wifiCheck = WifiPolicy.evaluate(
-        requiredSsid = home.settings.wifiSsid,
-        onWifi = home.wifi.onWifi,
-        currentSsid = home.wifi.ssid,
-        ssidReadable = home.wifi.ssidReadable,
-    )
+    val wifiCheck = WifiPolicy.evaluate(home.wifi.onWifi)
     val wifiLine = when {
-        !home.settings.isConfigured || !home.hasPassword -> "Set up the NAS and home Wi-Fi before the first sync."
-        home.wifi.ssid != null -> "Wi-Fi: ${home.wifi.ssid}"
+        !home.settings.isConfigured || !home.hasPassword -> "Set up the NAS before the first sync."
         home.wifi.onWifi -> "Connected to Wi-Fi"
         else -> "Not on Wi-Fi"
+    }
+
+    if (!alert.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismissAlert,
+            title = { Text(if (alert == com.galynte.nassync.sync.DESTINATION_OFFLINE) "Destination offline" else "Wi-Fi required") },
+            text = { Text(alert) },
+            confirmButton = {
+                TextButton(onClick = onDismissAlert) { Text("OK") }
+            },
+        )
     }
 
     Scaffold(
@@ -107,7 +115,7 @@ fun HomeScreen(
                 title = if (home.settings.isConfigured) "${home.settings.host} / ${home.settings.share}" else "NAS not configured",
                 body = wifiLine,
                 detail = when (wifiCheck) {
-                    is com.galynte.nassync.sync.WifiCheck.Allowed -> "Ready. Sync stays on ${home.settings.wifiSsid}."
+                    is com.galynte.nassync.sync.WifiCheck.Allowed -> "Ready. Sync runs only on Wi-Fi."
                     is com.galynte.nassync.sync.WifiCheck.Blocked -> wifiCheck.reason
                 },
             )
@@ -252,20 +260,19 @@ private fun PipelineCard(
 fun SettingsScreen(
     initial: NasSettings,
     hasPassword: Boolean,
-    currentSsid: String?,
     testing: Boolean,
     message: String?,
     onBack: () -> Unit,
-    onUseCurrentWifi: () -> String?,
     onSave: (NasSettings, String?) -> Unit,
     onTest: (NasSettings, String) -> Unit,
+    alert: String? = null,
+    onDismissAlert: () -> Unit = {},
 ) {
     var host by remember { mutableStateOf(initial.host) }
     var port by remember { mutableStateOf(initial.port.toString()) }
     var share by remember { mutableStateOf(initial.share) }
     var username by remember { mutableStateOf(initial.username) }
     var domain by remember { mutableStateOf(initial.domain) }
-    var ssid by remember { mutableStateOf(initial.wifiSsid) }
     var password by remember { mutableStateOf("") }
 
     fun draft(): NasSettings = NasSettings(
@@ -274,8 +281,18 @@ fun SettingsScreen(
         share = share,
         username = username,
         domain = domain,
-        wifiSsid = ssid,
     )
+
+    if (!alert.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismissAlert,
+            title = { Text(if (alert == com.galynte.nassync.sync.DESTINATION_OFFLINE) "Destination offline" else "Wi-Fi required") },
+            text = { Text(alert) },
+            confirmButton = {
+                TextButton(onClick = onDismissAlert) { Text("OK") }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -314,16 +331,6 @@ fun SettingsScreen(
                 visualTransformation = PasswordVisualTransformation(),
             )
             OutlinedTextField(domain, { domain = it }, label = { Text("Domain (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(ssid, { ssid = it }, label = { Text("Required Wi-Fi name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedButton(
-                onClick = {
-                    val current = onUseCurrentWifi()
-                    if (!current.isNullOrBlank()) ssid = current
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (currentSsid.isNullOrBlank()) "Use current Wi-Fi" else "Use current Wi-Fi ($currentSsid)")
-            }
             if (!message.isNullOrBlank()) {
                 Text(message, color = MaterialTheme.colorScheme.primary)
             }

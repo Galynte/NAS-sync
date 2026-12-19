@@ -9,6 +9,7 @@ import com.galynte.nassync.data.NasSettings
 import com.galynte.nassync.data.SyncPipeline
 import com.galynte.nassync.sync.SyncEngine
 import com.galynte.nassync.sync.SyncSession
+import com.galynte.nassync.sync.WifiCheck
 import com.galynte.nassync.sync.WifiReader
 import com.galynte.nassync.sync.WifiSnapshot
 import com.galynte.nassync.sync.explainSmbFailure
@@ -23,7 +24,7 @@ data class HomeState(
     val settings: NasSettings = NasSettings(),
     val hasPassword: Boolean = false,
     val pipelines: List<SyncPipeline> = emptyList(),
-    val wifi: WifiSnapshot = WifiSnapshot(onWifi = false, ssid = null, ssidReadable = false),
+    val wifi: WifiSnapshot = WifiSnapshot(onWifi = false),
 )
 
 class NasSyncViewModel(application: Application) : AndroidViewModel(application) {
@@ -41,6 +42,9 @@ class NasSyncViewModel(application: Application) : AndroidViewModel(application)
 
     private val mutableTesting = MutableStateFlow(false)
     val testing: StateFlow<Boolean> = mutableTesting.asStateFlow()
+
+    private val mutableAlert = MutableStateFlow<String?>(null)
+    val alert: StateFlow<String?> = mutableAlert.asStateFlow()
 
     init {
         refresh()
@@ -64,6 +68,21 @@ class NasSyncViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearMessage() {
         mutableMessage.value = null
+    }
+
+    fun showAlert(message: String) {
+        mutableAlert.value = message
+    }
+
+    fun clearAlert() {
+        mutableAlert.value = null
+    }
+
+    fun wifiBlockReason(): String? {
+        return when (val check = wifiReader.check()) {
+            WifiCheck.Allowed -> null
+            is WifiCheck.Blocked -> check.reason
+        }
     }
 
     fun saveSettings(settings: NasSettings, password: String?) {
@@ -90,9 +109,18 @@ class NasSyncViewModel(application: Application) : AndroidViewModel(application)
                 runCatching { engine.testConnection(settings, password) }
             }
             mutableTesting.value = false
-            mutableMessage.value = result.fold(
-                onSuccess = { it },
-                onFailure = { explainSmbFailure(it) },
+            result.fold(
+                onSuccess = { mutableMessage.value = it },
+                onFailure = { error ->
+                    val text = explainSmbFailure(error)
+                    if (text == com.galynte.nassync.sync.DESTINATION_OFFLINE ||
+                        text == com.galynte.nassync.sync.WifiPolicy.WIFI_REQUIRED
+                    ) {
+                        mutableAlert.value = text
+                    } else {
+                        mutableMessage.value = text
+                    }
+                },
             )
         }
     }
@@ -136,16 +164,11 @@ class NasSyncViewModel(application: Application) : AndroidViewModel(application)
         return segment.substringAfterLast(':').ifBlank { segment }.ifBlank { "Selected folder" }
     }
 
-    fun wifiPermissionNeeded(): Boolean = !wifiReader.hasSsidPermission()
-
-    fun wifiPermissions(): Array<String> = wifiReader.requiredPermissions()
-
     private fun validateSettings(settings: NasSettings, password: String?): String? {
         if (settings.host.isBlank()) return "Enter the NAS host or IP address."
         if (settings.share.isBlank()) return "Enter the Samba share name."
         if (settings.username.isBlank()) return "Enter the NAS username."
         if (settings.port !in 1..65535) return "Port must be between 1 and 65535."
-        if (settings.wifiSsid.isBlank()) return "Enter the Wi-Fi name this phone must be on."
         val passwordPresent = !password.isNullOrEmpty() || store.hasPassword()
         if (!passwordPresent) return "Enter the NAS password."
         return null
