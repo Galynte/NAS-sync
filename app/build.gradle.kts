@@ -76,6 +76,10 @@ android {
                 "proguard-rules.pro",
             )
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            ndk {
+                // Play Console asks for native debug symbols when the bundle contains .so files.
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
     }
 
@@ -90,6 +94,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

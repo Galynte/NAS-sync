@@ -27,6 +27,7 @@ import androidx.navigation.navArgument
 import com.galynte.nassync.sync.DESTINATION_OFFLINE
 import com.galynte.nassync.sync.SyncForegroundService
 import com.galynte.nassync.sync.SyncSession
+import com.galynte.nassync.ui.AboutScreen
 import com.galynte.nassync.ui.HomeScreen
 import com.galynte.nassync.ui.NasSyncTheme
 import com.galynte.nassync.ui.NasSyncViewModel
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
                                 viewModel.refresh()
                                 nav.navigate("settings")
                             },
+                            onOpenAbout = { nav.navigate("about") },
                             onNewPipeline = {
                                 pickedUri = ""
                                 pickedLabel = ""
@@ -122,6 +124,9 @@ class MainActivity : ComponentActivity() {
                                 SyncSession.clearResult()
                             },
                         )
+                    }
+                    composable("about") {
+                        AboutScreen(onBack = { nav.popBackStack() })
                     }
                     composable("settings") {
                         SettingsScreen(

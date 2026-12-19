@@ -2,6 +2,8 @@ name: Build and release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
@@ -11,7 +13,7 @@ permissions:
 
 jobs:
   release:
-    name: Release APK
+    name: Signed APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -27,13 +29,15 @@ jobs:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
       - name: Prepare signing
+        id: signing
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
           set -euo pipefail
           if [ -n "${SIGNING_KEY}" ]; then
             echo "${SIGNING_KEY}" | base64 -d > app/upload-keystore.jks
-            echo "Signed with the upload key." >> "${GITHUB_STEP_SUMMARY}"
+            echo "mode=upload" >> "${GITHUB_OUTPUT}"
+            echo "Signed with the Play upload key." >> "${GITHUB_STEP_SUMMARY}"
           else
             mkdir -p "${HOME}/.android"
             if [ ! -f "${HOME}/.android/debug.keystore" ]; then
@@ -44,10 +48,17 @@ jobs:
                 -keyalg RSA -keysize 2048 -validity 10000 \
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
-            echo "SIGNING_KEY is not set. This release is signed with the CI debug keystore." >> "${GITHUB_STEP_SUMMARY}"
+            echo "mode=debug" >> "${GITHUB_OUTPUT}"
+            echo "SIGNING_KEY is not set. This build is signed with the CI debug keystore and is not a Play upload." >> "${GITHUB_STEP_SUMMARY}"
           fi
 
-      - name: Build release APK
+      - name: Require the upload key on tagged releases
+        if: startsWith(github.ref, 'refs/tags/') && steps.signing.outputs.mode != 'upload'
+        run: |
+          echo "Tagged releases need SIGNING_KEY, SIGNING_STORE_PASSWORD, SIGNING_ALIAS, and SIGNING_KEY_PASSWORD."
+          exit 1
+
+      - name: Build release APK and AAB
         env:
           SIGNING_STORE_FILE: ${{ github.workspace }}/app/upload-keystore.jks
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -56,10 +67,65 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          if [ ! -f app/upload-keystore.jks ]; then
+          if [ "${{ steps.signing.outputs.mode }}" = "upload" ]; then
+            ./gradlew testDebugUnitTest assembleRelease bundleRelease --stacktrace
+          else
             unset SIGNING_STORE_FILE SIGNING_STORE_PASSWORD SIGNING_ALIAS SIGNING_KEY_PASSWORD
+            ./gradlew testDebugUnitTest assembleRelease bundleRelease --stacktrace
           fi
-          ./gradlew testDebugUnitTest assembleRelease --stacktrace
+
+      - name: Rename APK and AAB
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            NAME="NAS-Sync-${GITHUB_REF#refs/tags/}"
+          else
+            NAME="NAS-Sync-latest"
+          fi
+          mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/${NAME}.apk"
+          mv app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/${NAME}.aab"
+          echo "APK: ${NAME}.apk" >> "${GITHUB_STEP_SUMMARY}"
+          echo "AAB: ${NAME}.aab" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Create native debug symbols zip
+        id: symbols
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            SYM_NAME="NAS-Sync-${GITHUB_REF#refs/tags/}-native-debug-symbols.zip"
+          else
+            SYM_NAME="NAS-Sync-latest-native-debug-symbols.zip"
+          fi
+          SYMBOLS_DIR="app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib"
+          if [[ ! -d "${SYMBOLS_DIR}" ]]; then
+            SYMBOLS_DIR=$(find app/build/intermediates/merged_native_libs/release -type d -path '*/out/lib' | head -n1 || true)
+          fi
+          if [[ -z "${SYMBOLS_DIR}" || ! -d "${SYMBOLS_DIR}" ]]; then
+            echo "No native libraries were packaged. Skipping the symbols zip."
+            exit 0
+          fi
+          (cd "${SYMBOLS_DIR}" && zip -r "${OLDPWD}/app/build/outputs/bundle/release/${SYM_NAME}" .)
+          echo "path=app/build/outputs/bundle/release/${SYM_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "Symbols: ${SYM_NAME}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAS-Sync-apk
+          path: app/build/outputs/apk/release/NAS-Sync-*.apk
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAS-Sync-aab
+          path: app/build/outputs/bundle/release/NAS-Sync-*.aab
+
+      - name: Upload native debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAS-Sync-native-debug-symbols
+          path: app/build/outputs/bundle/release/*-native-debug-symbols.zip
+          if-no-files-found: ignore
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
@@ -68,8 +134,17 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF#refs/tags/}"
-          APK="NAS-Sync-${TAG}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "${APK}"
-          gh release create "${TAG}" "${APK}" \
-            --title "NAS-Sync ${TAG}" \
-            --notes "NAS-Sync ${TAG}. Download ${APK} and install it on an Android phone."
+          APK="app/build/outputs/apk/release/NAS-Sync-${TAG}.apk"
+          AAB="app/build/outputs/bundle/release/NAS-Sync-${TAG}.aab"
+          SYM="app/build/outputs/bundle/release/NAS-Sync-${TAG}-native-debug-symbols.zip"
+          NOTES="NAS-Sync ${TAG}. Download NAS-Sync-${TAG}.apk and install it on an Android phone, or upload NAS-Sync-${TAG}.aab to Play Console. If Play asks for native debug symbols, upload NAS-Sync-${TAG}-native-debug-symbols.zip."
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "NAS-Sync ${TAG}" --notes "${NOTES}"
+          else
+            gh release create "${TAG}" --title "NAS-Sync ${TAG}" --notes "${NOTES}"
+          fi
+          gh release upload "${TAG}" "${APK}" --clobber
+          gh release upload "${TAG}" "${AAB}" --clobber
+          if [[ -f "${SYM}" ]]; then
+            gh release upload "${TAG}" "${SYM}" --clobber
+          fi
