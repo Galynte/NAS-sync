@@ -1,5 +1,6 @@
 package com.galynte.nassync.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,9 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.galynte.nassync.R
 import com.galynte.nassync.data.NasSettings
 import com.galynte.nassync.data.SyncPipeline
 import com.galynte.nassync.sync.SyncSessionState
@@ -87,7 +90,18 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NAS Sync") },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.nas_sync_logo),
+                            contentDescription = "NAS-Sync logo",
+                            modifier = Modifier
+                                .height(32.dp)
+                                .padding(end = 10.dp),
+                        )
+                        Text("NAS Sync")
+                    }
+                },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "NAS settings")
@@ -106,7 +120,7 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                text = "One-way copy from this phone to your Samba share. Nothing runs until you tap play.",
+                text = "One-way copy from this phone to your Samba share.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -315,7 +329,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "The password is encrypted with the Android Keystore and stays on this phone.",
+                "Details for the destination server.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(host, { host = it }, label = { Text("NAS host or IP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)

@@ -13,8 +13,59 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.0.1"
+        // Tagged releases (0.0.1, no "v" prefix) set the version the same way Shush does.
+        if (System.getenv("GITHUB_REF")?.startsWith("refs/tags/") == true) {
+            val tag = System.getenv("GITHUB_REF")!!.removePrefix("refs/tags/")
+            versionName = tag
+            versionCode = tag.split(".").let { parts ->
+                parts[0].toInt() * 10000 +
+                    parts[1].toInt() * 100 +
+                    (parts.getOrNull(2)?.toInt() ?: 0)
+            }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        val uploadStore = sequenceOf(
+            System.getenv("SIGNING_STORE_FILE"),
+            "upload-keystore.jks",
+        )
+            .mapNotNull { path -> path?.takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile } }
+            .firstOrNull()
+        val envStorePassword = System.getenv("SIGNING_STORE_PASSWORD")
+        val envKeyAlias = System.getenv("SIGNING_ALIAS")
+        val envKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+        val debugKeystore = file(System.getProperty("user.home") + "/.android/debug.keystore")
+        val credentialsComplete =
+            !envStorePassword.isNullOrEmpty() &&
+                !envKeyAlias.isNullOrEmpty() &&
+                !envKeyPassword.isNullOrEmpty()
+        when {
+            uploadStore != null && credentialsComplete -> {
+                create("release") {
+                    storeFile = uploadStore
+                    storePassword = envStorePassword
+                    keyAlias = envKeyAlias
+                    keyPassword = envKeyPassword
+                }
+            }
+            uploadStore != null -> {
+                error(
+                    "Found upload keystore at ${uploadStore.path} but " +
+                        "SIGNING_STORE_PASSWORD / SIGNING_ALIAS / SIGNING_KEY_PASSWORD are incomplete.",
+                )
+            }
+            debugKeystore.exists() -> {
+                create("release") {
+                    storeFile = debugKeystore
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+            }
+        }
     }
 
     buildTypes {
@@ -24,6 +75,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
