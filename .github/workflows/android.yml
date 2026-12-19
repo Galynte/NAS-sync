@@ -15,5 +15,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" package is gone; install only current SDK packages.
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
       - name: Unit tests and debug APK
         run: ./gradlew testDebugUnitTest assembleDebug
