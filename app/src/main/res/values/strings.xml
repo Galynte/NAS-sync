@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NAS Sync</string>
+    <string name="sync_channel_name">Manual sync</string>
+    <string name="sync_channel_description">Shown only while a sync you started is running.</string>
+    <string name="sync_notification_title">Syncing to NAS</string>
+</resources>
