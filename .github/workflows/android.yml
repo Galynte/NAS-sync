@@ -9,12 +9,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           # The legacy "tools" package is gone; install only current SDK packages.
           packages: platform-tools platforms;android-35 build-tools;35.0.0
@@ -30,5 +30,7 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          ./gradlew testDebugUnitTest assembleDebug bundleRelease
+          ./gradlew testDebugUnitTest assembleDebug
+          ./gradlew assembleRelease
+          ./gradlew bundleRelease
 
