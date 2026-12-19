@@ -67,11 +67,16 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          # packageRelease and packageReleaseBundle each load the release dex into
+          # the Gradle heap. Run them one after the other so both do not compress
+          # the same 30 MB classes.dex at the same time.
           if [ "${{ steps.signing.outputs.mode }}" = "upload" ]; then
-            ./gradlew testDebugUnitTest assembleRelease bundleRelease --stacktrace
+            ./gradlew testDebugUnitTest assembleRelease --stacktrace
+            ./gradlew bundleRelease --stacktrace
           else
             unset SIGNING_STORE_FILE SIGNING_STORE_PASSWORD SIGNING_ALIAS SIGNING_KEY_PASSWORD
-            ./gradlew testDebugUnitTest assembleRelease bundleRelease --stacktrace
+            ./gradlew testDebugUnitTest assembleRelease --stacktrace
+            ./gradlew bundleRelease --stacktrace
           fi
 
       - name: Rename APK and AAB

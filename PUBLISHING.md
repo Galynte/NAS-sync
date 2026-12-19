@@ -8,7 +8,7 @@ The launcher name is **NAS Sync**.
 
 The workflow in `.github/workflows/build-and-release.yml` follows the Shush release pipeline.
 
-- Pull requests run unit tests, a debug APK, and a release bundle.
+- Pull requests run unit tests, a debug APK, a release APK, and a release bundle. The release APK and the bundle are built in separate Gradle runs so packaging does not run out of heap.
 - Pushes to `main` and manual runs also build a release APK and AAB and upload them as workflow artifacts.
 - A tag named `0.0.2` (three numbers, no `v`) sets `versionName` and `versionCode`, creates a GitHub Release, and attaches `NAS-Sync-0.0.2.apk`, `NAS-Sync-0.0.2.aab`, and `NAS-Sync-0.0.2-native-debug-symbols.zip` when native libraries are in the bundle.
 
@@ -42,7 +42,8 @@ NAS-Sync stores the NAS login on the phone and talks only to the Samba share you
 
 ```bash
 ./gradlew assembleDebug
-./gradlew assembleRelease bundleRelease
+./gradlew assembleRelease
+./gradlew bundleRelease
 ```
 
 A debug build creates `~/.android/debug.keystore`. Later release builds on that machine sign with it until you point at an upload keystore through the environment (so passwords never land on the Gradle process argv):
